@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, TypeVar
 
@@ -123,6 +124,7 @@ class ContentEnricher:
         tools: Optional[ToolRegistry] = None,
         *,
         concurrency: int = 1,
+        throttle_sec: float = 0.0,
     ):
         self.client = ai_client
         self.profiles = profiles
@@ -130,6 +132,9 @@ class ContentEnricher:
         self.console = console or Console(stderr=True)
         self.tools = tools or ToolRegistry()
         self.concurrency = max(concurrency, 1)
+        self.throttle_sec = max(throttle_sec, 0.0)
+        self._throttle_lock: Optional[asyncio.Lock] = None
+        self._last_request_at: Optional[float] = None
         self._validate_profile_tools()
 
     def _validate_profile_tools(self) -> None:
@@ -143,11 +148,26 @@ class ContentEnricher:
                         f"{', '.join(sorted(unknown))}"
                     )
 
+    async def _wait_for_throttle(self) -> None:
+        """Space consecutive AI requests by at least ``throttle_sec`` seconds."""
+        if self.throttle_sec <= 0:
+            return
+        if self._throttle_lock is None:
+            self._throttle_lock = asyncio.Lock()
+        async with self._throttle_lock:
+            now = time.monotonic()
+            if self._last_request_at is not None:
+                remaining = self.throttle_sec - (now - self._last_request_at)
+                if remaining > 0:
+                    await asyncio.sleep(remaining)
+            self._last_request_at = time.monotonic()
+
     @retry(
         retry=retry_if_exception_type(Exception) & retry_if_not_exception_type(AIProviderUnavailableError),
-        stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10), reraise=True,
+        stop=stop_after_attempt(3), wait=wait_exponential(min=5, max=30), reraise=True,
     )
     async def _complete(self, **kwargs: Any) -> str:
+        await self._wait_for_throttle()
         return await self.client.complete(**kwargs)
 
     async def _complete_model(

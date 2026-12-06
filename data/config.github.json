@@ -15,11 +15,11 @@
     "default_profile": "tech-news",
     "profile_settings": {
       "ai-creator": {
-        "threshold": 6.5,
+        "threshold": 6.0,
         "topic_dedup": true
       },
       "tech-news": {
-        "threshold": 6.5,
+        "threshold": 6.0,
         "topic_dedup": true
       },
       "tech-blog": {
@@ -27,7 +27,7 @@
         "topic_dedup": false
       },
       "finance-news": {
-        "threshold": 6.5,
+        "threshold": 6.0,
         "topic_dedup": true
       }
     }
@@ -143,6 +143,27 @@
         "enabled": true,
         "category": "aerospace",
         "profile": "tech-news"
+      },
+      {
+        "name": "BBC News - World",
+        "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "enabled": true,
+        "category": "global-events",
+        "profile": "tech-news"
+      },
+      {
+        "name": "Google News - World",
+        "url": "https://news.google.com/rss/headlines/section/TOPIC/WORLD?hl=en-US&gl=US&ceid=US:en",
+        "enabled": true,
+        "category": "global-events",
+        "profile": "tech-news"
+      },
+      {
+        "name": "NPR World",
+        "url": "https://feeds.npr.org/1004/rss.xml",
+        "enabled": true,
+        "category": "global-events",
+        "profile": "tech-news"
       }
     ],
     "reddit": {
@@ -190,6 +211,7 @@
   },
   "digest": {
     "max_items": 20,
+    "backfill": true,
     "group_by": "category",
     "profile_order": [
       "ai-creator",
@@ -198,25 +220,30 @@
       "tech-blog"
     ],
     "category_groups": {
+      "global_events": {
+        "name": "全球重要事件",
+        "categories": ["global-events"],
+        "limit": 5
+      },
       "ai_trends": {
         "name": "AI 应用与趋势",
         "categories": ["ai-tools", "ai-trends", "tech-trends", "github-trending"],
         "limit": 5
       },
+      "macro_markets": {
+        "name": "美股宏观",
+        "categories": ["finance", "macro-finance"],
+        "limit": 5
+      },
       "semiconductors": {
         "name": "半导体商业动态",
         "categories": ["semiconductors"],
-        "limit": 5
-      },
-      "macro_markets": {
-        "name": "美股宏观与全球事件",
-        "categories": ["finance", "macro-finance", "global-events"],
-        "limit": 5
+        "limit": 3
       },
       "aerospace": {
         "name": "航空航天",
         "categories": ["aerospace"],
-        "limit": 5
+        "limit": 2
       }
     },
     "default_group": "other",

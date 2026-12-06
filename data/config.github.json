@@ -152,13 +152,6 @@
         "profile": "tech-news"
       },
       {
-        "name": "Google News - World",
-        "url": "https://news.google.com/rss/headlines/section/TOPIC/WORLD?hl=en-US&gl=US&ceid=US:en",
-        "enabled": true,
-        "category": "global-events",
-        "profile": "tech-news"
-      },
-      {
         "name": "NPR World",
         "url": "https://feeds.npr.org/1004/rss.xml",
         "enabled": true,
@@ -195,7 +188,7 @@
       "profile": "finance-news"
     },
     "gdelt": {
-      "enabled": true,
+      "enabled": false,
       "query": "(economy OR central bank OR tariff OR geopolitics OR stock market)",
       "mode": "ArtList",
       "max_records": 15,

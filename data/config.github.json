@@ -14,16 +14,20 @@
     "profiles_dir": "profiles",
     "default_profile": "tech-news",
     "profile_settings": {
+      "ai-creator": {
+        "threshold": 6.5,
+        "topic_dedup": true
+      },
       "tech-news": {
-        "threshold": 7.0,
+        "threshold": 6.5,
         "topic_dedup": true
       },
       "tech-blog": {
-        "threshold": 4.0,
+        "threshold": 5.5,
         "topic_dedup": false
       },
       "finance-news": {
-        "threshold": 7.0,
+        "threshold": 6.5,
         "topic_dedup": true
       }
     }
@@ -34,34 +38,15 @@
         "type": "user_events",
         "username": "karpathy",
         "enabled": true,
-        "profile": "tech-news"
-      },
-      {
-        "type": "repo_releases",
-        "owner": "vllm-project",
-        "repo": "vllm",
-        "enabled": true,
-        "profile": "tech-news"
-      },
-      {
-        "type": "repo_releases",
-        "owner": "sgl-project",
-        "repo": "sglang",
-        "enabled": true,
-        "profile": "tech-news"
-      },
-      {
-        "type": "repo_releases",
-        "owner": "triton-lang",
-        "repo": "triton",
-        "enabled": true,
-        "profile": "tech-news"
+        "category": "ai-trends",
+        "profile": "ai-creator"
       }
     ],
     "hackernews": {
       "enabled": true,
-      "fetch_top_stories": 30,
+      "fetch_top_stories": 25,
       "min_score": 150,
+      "category": "tech-trends",
       "profile": "tech-news"
     },
     "rss": [
@@ -70,23 +55,50 @@
         "url": "https://simonwillison.net/atom/everything/",
         "enabled": true,
         "category": "ai-tools",
+        "profile": "ai-creator"
+      },
+      {
+        "name": "GitHub Trending - Daily",
+        "url": "https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml",
+        "enabled": true,
+        "category": "github-trending",
+        "profile": "ai-creator"
+      },
+      {
+        "name": "The Verge",
+        "url": "https://www.theverge.com/rss/index.xml",
+        "enabled": true,
+        "category": "ai-trends",
         "profile": "tech-news"
       },
       {
-        "name": "vLLM Blog",
-        "url": "https://vllm.ai/blog/rss.xml",
+        "name": "MIT Technology Review",
+        "url": "https://www.technologyreview.com/feed/",
         "enabled": true,
-        "category": "llm-inference",
-        "profile": "tech-blog",
+        "category": "ai-trends",
+        "profile": "tech-news",
         "content_extractor": "trafilatura"
       },
       {
-        "name": "Sean Goedecke",
-        "url": "https://www.seangoedecke.com/rss.xml",
+        "name": "Semianalysis",
+        "url": "https://newsletter.semianalysis.com/feed",
         "enabled": true,
-        "category": "software-engineering",
-        "profile": "tech-blog",
-        "content_extractor": "trafilatura"
+        "category": "semiconductors",
+        "profile": "tech-news"
+      },
+      {
+        "name": "EE Times",
+        "url": "https://www.eetimes.com/feed/",
+        "enabled": true,
+        "category": "semiconductors",
+        "profile": "tech-news"
+      },
+      {
+        "name": "Google News - Semiconductors",
+        "url": "https://news.google.com/rss/search?q=NVIDIA+OR+TSMC+OR+AMD+OR+Intel+OR+ASML+semiconductor&hl=en-US&gl=US&ceid=US:en",
+        "enabled": true,
+        "category": "semiconductors",
+        "profile": "finance-news"
       },
       {
         "name": "CNBC Finance",
@@ -97,49 +109,45 @@
         "content_extractor": "trafilatura"
       },
       {
-        "name": "GitHub Trending - Daily",
-        "url": "https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml",
+        "name": "CNBC Economy",
+        "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
         "enabled": true,
-        "category": "github-trending",
+        "category": "macro-finance",
+        "profile": "finance-news",
+        "content_extractor": "trafilatura"
+      },
+      {
+        "name": "MarketWatch",
+        "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+        "enabled": true,
+        "category": "macro-finance",
+        "profile": "finance-news"
+      },
+      {
+        "name": "SpaceNews",
+        "url": "https://spacenews.com/feed/",
+        "enabled": true,
+        "category": "aerospace",
         "profile": "tech-news"
       },
       {
-        "name": "Semianalysis",
-        "url": "https://newsletter.semianalysis.com/feed",
+        "name": "NASASpaceFlight",
+        "url": "https://www.nasaspaceflight.com/feed/",
         "enabled": true,
-        "category": "semiconductors",
+        "category": "aerospace",
         "profile": "tech-news"
       },
       {
-        "name": "LWN.net",
-        "url": "https://lwn.net/headlines/full_text?key=${LWN_KEY}",
+        "name": "Ars Technica Science",
+        "url": "https://feeds.arstechnica.com/arstechnica/science",
         "enabled": true,
-        "category": "linux-kernel",
+        "category": "aerospace",
         "profile": "tech-news"
       }
     ],
     "reddit": {
-      "enabled": true,
-      "subreddits": [
-        {
-          "subreddit": "MachineLearning",
-          "enabled": true,
-          "sort": "hot",
-          "time_filter": "day",
-          "fetch_limit": 10,
-          "min_score": 60,
-          "profile": "tech-news"
-        },
-        {
-          "subreddit": "LocalLLaMA",
-          "enabled": true,
-          "sort": "hot",
-          "time_filter": "day",
-          "fetch_limit": 10,
-          "min_score": 60,
-          "profile": "tech-news"
-        }
-      ],
+      "enabled": false,
+      "subreddits": [],
       "users": [],
       "fetch_comments": 10
     },
@@ -150,24 +158,69 @@
           "channel": "zaihuapd",
           "enabled": true,
           "fetch_limit": 20,
+          "category": "global-events",
           "profile": ["tech-news", "finance-news"]
         }
       ]
+    },
+    "google_news": {
+      "enabled": true,
+      "query": "US stock market OR S&P 500 OR Nasdaq OR Federal Reserve OR macro economy",
+      "language": "en",
+      "country": "US",
+      "ceid": null,
+      "max_results": 15,
+      "category": "macro-finance",
+      "profile": "finance-news"
+    },
+    "gdelt": {
+      "enabled": true,
+      "query": "(economy OR central bank OR tariff OR geopolitics OR stock market)",
+      "mode": "ArtList",
+      "max_records": 15,
+      "timespan": null,
+      "language": "english",
+      "country": null,
+      "category": "global-events",
+      "profile": "finance-news"
     }
   },
   "collection": {
     "time_window_hours": 24
   },
   "digest": {
-    "max_items": null,
+    "max_items": 20,
+    "group_by": "category",
     "profile_order": [
+      "ai-creator",
       "tech-news",
-      "tech-blog",
-      "finance-news"
+      "finance-news",
+      "tech-blog"
     ],
-    "category_groups": {},
+    "category_groups": {
+      "ai_trends": {
+        "name": "AI 应用与趋势",
+        "categories": ["ai-tools", "ai-trends", "tech-trends", "github-trending"],
+        "limit": 5
+      },
+      "semiconductors": {
+        "name": "半导体商业动态",
+        "categories": ["semiconductors"],
+        "limit": 5
+      },
+      "macro_markets": {
+        "name": "美股宏观与全球事件",
+        "categories": ["finance", "macro-finance", "global-events"],
+        "limit": 5
+      },
+      "aerospace": {
+        "name": "航空航天",
+        "categories": ["aerospace"],
+        "limit": 5
+      }
+    },
     "default_group": "other",
-    "default_group_limit": null
+    "default_group_limit": 0
   },
   "webhook": {
     "enabled": false

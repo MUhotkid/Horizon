@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 from urllib.parse import quote, urlsplit
 
 from .localization import normalize_language
-from ..models import ContentItem
+from ..models import CategoryGroupConfig, ContentItem
 
 
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
@@ -122,9 +122,15 @@ class DailySummarizer:
         self,
         profile_names: Optional[Dict[str, Dict[str, str]]] = None,
         profile_order: Optional[List[str]] = None,
+        category_groups: Optional[Dict[str, CategoryGroupConfig]] = None,
+        group_by: str = "category",
+        default_group: str = "other",
     ):
         self.profile_names = profile_names or {}
         self.profile_order = profile_order or []
+        self.category_groups = category_groups or {}
+        self.group_by = group_by
+        self.default_group = default_group
 
     @staticmethod
     def _profile_id(item: ContentItem) -> str:
@@ -142,11 +148,44 @@ class DailySummarizer:
             ),
         )
 
-    def build_view(
-        self,
-        items: List[ContentItem],
-        language: str,
-    ) -> DailySummaryView:
+    def _group_items(
+        self, items: List[ContentItem], language: str
+    ) -> List[tuple[str, str, List[ContentItem]]]:
+        """Group items by configured category_groups when active, else by profile."""
+        if self.group_by == "category" and self.category_groups:
+            category_to_group: Dict[str, str] = {}
+            for group_key, group in self.category_groups.items():
+                for category in group.categories:
+                    category_to_group.setdefault(category, group_key)
+
+            grouped: Dict[str, List[ContentItem]] = {}
+            for item in items:
+                category = item.metadata.get("category")
+                group_key = (
+                    category_to_group.get(category, self.default_group)
+                    if isinstance(category, str)
+                    else self.default_group
+                )
+                grouped.setdefault(group_key, []).append(item)
+
+            ordered_keys = [
+                key for key in self.category_groups if key in grouped
+            ]
+            if self.default_group in grouped and self.default_group not in ordered_keys:
+                ordered_keys.append(self.default_group)
+
+            result: List[tuple[str, str, List[ContentItem]]] = []
+            for key in ordered_keys:
+                group_cfg = self.category_groups.get(key)
+                if group_cfg and group_cfg.name:
+                    display_name = group_cfg.name
+                elif key == self.default_group:
+                    display_name = "其他资讯" if language == "zh" else "Other"
+                else:
+                    display_name = key.replace("-", " ").replace("_", " ").title()
+                result.append((key, display_name, grouped[key]))
+            return result
+
         grouped_items: Dict[str, List[ContentItem]] = {}
         for item in items:
             grouped_items.setdefault(self._profile_id(item), []).append(item)
@@ -161,12 +200,23 @@ class DailySummarizer:
                 ordered_groups,
                 key=lambda group: order.get(group[0], len(order)),
             )
+        return [
+            (profile_id, self.profile_name(profile_id, language), profile_items)
+            for profile_id, profile_items in ordered_groups
+        ]
+
+    def build_view(
+        self,
+        items: List[ContentItem],
+        language: str,
+    ) -> DailySummaryView:
+        ordered_groups = self._group_items(items, language)
 
         groups = []
         global_index = 1
-        for profile_id, profile_items in ordered_groups:
+        for group_id, group_display_name, group_items in ordered_groups:
             view_items = []
-            for index, item in enumerate(profile_items, start=1):
+            for index, item in enumerate(group_items, start=1):
                 artifact = (
                     item.processing.artifacts.get(language)
                     if item.processing
@@ -178,7 +228,7 @@ class DailySummarizer:
                         item=item,
                         index=index,
                         global_index=global_index,
-                        group_count=len(profile_items),
+                        group_count=len(group_items),
                         title=normalize_language(
                             artifact.title if artifact else item.title, language
                         ),
@@ -187,16 +237,14 @@ class DailySummarizer:
                             if analysis and analysis.score is not None
                             else "?"
                         ),
-                        anchor_id=self._item_anchor(profile_id, index),
+                        anchor_id=self._item_anchor(group_id, index),
                     )
                 )
                 global_index += 1
             groups.append(
                 SummaryGroupView(
-                    profile_id=profile_id,
-                    name=normalize_language(
-                        self.profile_name(profile_id, language), language
-                    ),
+                    profile_id=group_id,
+                    name=normalize_language(group_display_name, language),
                     items=view_items,
                 )
             )

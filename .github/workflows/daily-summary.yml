@@ -53,6 +53,7 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import re
           import time
           import urllib.error
           import urllib.request
@@ -66,19 +67,56 @@ jobs:
                   with open(summary_path, "a", encoding="utf-8") as fh:
                       fh.write("\n".join(lines) + "\n")
 
-          def chunks(text, limit=19500):
+          def prepare_wechat_markdown(raw_text):
+              cleaned = re.sub(r'<a\s+id="[^"]*"></a>\s*\n?', "", raw_text)
+              cleaned = re.sub(r"\n?<details>[\s\S]*?</details>\s*\n?", "\n", cleaned)
+              cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+              return cleaned.strip()
+
+          def chunks(text, max_chars=9000, max_bytes=16000):
               parts = []
-              while len(text) > limit:
-                  cut = text.rfind("\n\n", 0, limit)
-                  if cut < limit // 2:
-                      cut = limit
+              remaining = text
+              while remaining:
+                  if len(remaining) <= max_chars and len(remaining.encode("utf-8")) <= max_bytes:
+                      parts.append(remaining)
+                      break
+                  end = min(len(remaining), max_chars)
+                  while end > 0 and len(remaining[:end].encode("utf-8")) > max_bytes:
+                      byte_len = len(remaining[:end].encode("utf-8"))
+                      end = max(int(end * max_bytes / max(byte_len, 1)) - 1, 1)
+                  cut = remaining.rfind("\n\n", 0, end)
+                  if cut < end // 2:
+                      cut = remaining.rfind("\n", 0, end)
+                  if cut < end // 2:
+                      cut = end
                   else:
-                      cut += 2
-                  parts.append(text[:cut])
-                  text = text[cut:]
-              if text:
-                  parts.append(text)
+                      cut += 1
+                  chunk = remaining[:cut].strip()
+                  if chunk:
+                      parts.append(chunk)
+                  remaining = remaining[cut:].lstrip()
               return parts
+
+          def post_pushplus(token, title, content):
+              payload = json.dumps({
+                  "token": token,
+                  "title": title,
+                  "content": content,
+                  "template": "markdown",
+                  "channel": "wechat"
+              }, ensure_ascii=False).encode("utf-8")
+              request = urllib.request.Request(
+                  "https://www.pushplus.plus/send",
+                  data=payload,
+                  headers={"Content-Type": "application/json"},
+                  method="POST"
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as exc:
+                  body = exc.read().decode("utf-8", errors="replace")
+                  raise RuntimeError(f"PushPlus HTTP error {exc.code}: {body}") from exc
 
           token = os.environ.get("PUSHPLUS_TOKEN", "").strip()
           if not token:
@@ -109,8 +147,8 @@ jobs:
                   raise SystemExit(f"Briefing not found: {preferred}")
               path = candidates[0]
 
-          text = path.read_text(encoding="utf-8")
-          if not text.strip():
+          raw_text = path.read_text(encoding="utf-8")
+          if not raw_text.strip():
               append_summary([
                   "## Horizon 运行结果汇总",
                   f"- **信息搜集与简报生成 (`Run Horizon`)**: 文件为空（`{path}`）",
@@ -118,61 +156,68 @@ jobs:
               ])
               raise SystemExit(f"Briefing is empty: {path}")
 
+          wechat_text = prepare_wechat_markdown(raw_text)
           stem_parts = path.stem.split("-")
           briefing_date = "-".join(stem_parts[1:4]) if len(stem_parts) >= 4 else today_utc
-          parts = chunks(text, limit=19500)
-          messages = []
-          for number, part in enumerate(parts, 1):
-              title = (
-                  f"Horizon {briefing_date} 中文"
-                  if len(parts) == 1
-                  else f"Horizon {briefing_date} 中文 {number}/{len(parts)}"
-              )
-              messages.append((title, part))
+          wechat_bytes = len(wechat_text.encode("utf-8"))
 
           append_summary([
               "## Horizon 运行结果汇总",
               "- **信息搜集与简报生成 (`Run Horizon`)**: 成功",
-              f"- **生成文件**: `{path}`（共 {len(text)} 字，微信拆分为 {len(messages)} 条，单条上限 19500 字）",
+              f"- **生成文件**: `{path}`（原版 {len(raw_text)} 字 → 微信精简后 {len(wechat_text)} 字 / {wechat_bytes} 字节）",
           ])
+
+          # 优先尝试单条发送；若遇 PushPlus 999 且内容较长，则自动降级分段发送
+          single_title = f"Horizon {briefing_date} 中文"
+          messages = None
+          if len(wechat_text) <= 19500:
+              try:
+                  result = post_pushplus(token, single_title, wechat_text)
+              except Exception as exc:
+                  append_summary([f"- **微信推送失败 (`{single_title}`)**: {exc}"])
+                  raise SystemExit(str(exc)) from exc
+
+              code = result.get("code")
+              msg = result.get("msg", "")
+              data = result.get("data", "")
+              if str(code) == "200":
+                  append_summary([f"- **微信推送成功 (`{single_title}`)**: code={code}, msg={msg}"])
+                  print(f"PushPlus accepted: {single_title} (code={code}, msg={msg})")
+                  messages = []
+              elif str(code) == "999" and (len(wechat_text) > 9000 or wechat_bytes > 16000):
+                  print(f"Single message hit 999 ({msg}, data={data}); falling back to chunked send...")
+                  append_summary([f"- **单条尝试触发 999，已自动切换安全分段兜底**: msg={msg}, data={data}"])
+                  time.sleep(5)
+              else:
+                  detail = json.dumps(result, ensure_ascii=False)
+                  append_summary([f"- **微信推送失败 (`{single_title}`)**: {detail}"])
+                  raise SystemExit(f"PushPlus rejected message: {detail}")
+
+          if messages is None:
+              parts = chunks(wechat_text, max_chars=9000, max_bytes=16000)
+              messages = [
+                  (
+                      single_title if len(parts) == 1 else f"{single_title} {number}/{len(parts)}",
+                      part,
+                  )
+                  for number, part in enumerate(parts, 1)
+              ]
 
           for index, (title, content) in enumerate(messages):
               if index:
                   time.sleep(15)
-
-              payload = json.dumps({
-                  "token": token,
-                  "title": title,
-                  "content": content,
-                  "template": "markdown",
-                  "channel": "wechat"
-              }, ensure_ascii=False).encode("utf-8")
-
-              request = urllib.request.Request(
-                  "https://www.pushplus.plus/send",
-                  data=payload,
-                  headers={"Content-Type": "application/json"},
-                  method="POST"
-              )
-
               try:
-                  with urllib.request.urlopen(request, timeout=60) as response:
-                      result = json.load(response)
-              except urllib.error.HTTPError as exc:
-                  body = exc.read().decode("utf-8", errors="replace")
-                  append_summary([f"- **微信推送失败 (`{title}`)**: HTTP {exc.code} - {body}"])
-                  raise SystemExit(f"PushPlus HTTP error {exc.code}: {body}") from exc
+                  result = post_pushplus(token, title, content)
               except Exception as exc:
                   append_summary([f"- **微信推送失败 (`{title}`)**: {exc}"])
-                  raise SystemExit(f"PushPlus request failed: {exc}") from exc
+                  raise SystemExit(str(exc)) from exc
 
               code = result.get("code")
               msg = result.get("msg", "")
               if str(code) != "200":
-                  append_summary([f"- **微信推送失败 (`{title}`)**: code={code}, msg={msg}"])
-                  raise SystemExit(
-                      f"PushPlus rejected message: code={code}, msg={msg}"
-                  )
+                  detail = json.dumps(result, ensure_ascii=False)
+                  append_summary([f"- **微信推送失败 (`{title}`)**: {detail}"])
+                  raise SystemExit(f"PushPlus rejected message: {detail}")
 
               append_summary([f"- **微信推送成功 (`{title}`)**: code={code}, msg={msg}"])
               print(f"PushPlus accepted: {title} (code={code}, msg={msg})")

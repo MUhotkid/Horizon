@@ -328,6 +328,9 @@ class HorizonOrchestrator:
                 summarizer = DailySummarizer(
                     profile_names=self.profiles.names,
                     profile_order=self.config.digest.profile_order,
+                    category_groups=self.config.digest.category_groups,
+                    group_by=self.config.digest.group_by,
+                    default_group=self.config.digest.default_group,
                 )
                 summary = await summarizer.generate_summary(language_items, today, len(all_items), language=lang)
 
@@ -964,22 +967,26 @@ class HorizonOrchestrator:
                     f"groups; using '{first_group}'.[/yellow]"
                 )
 
-        selected: List[tuple[ContentItem, str]] = []
-        group_counts: Dict[str, int] = defaultdict(int)
-        default_group = digest.default_group
-
-        for item in sorted_items:
+        def resolve_group_key(item: ContentItem) -> str:
             if digest.group_by == "profile":
                 category = (
                     item.processing.classification.profile if item.processing else None
                 )
             else:
                 category = item.metadata.get("category")
-            group_key = (
+            return (
                 category_to_group.get(category, default_group)
                 if isinstance(category, str)
                 else default_group
             )
+
+        selected: List[tuple[ContentItem, str]] = []
+        selected_indices: set[int] = set()
+        group_counts: Dict[str, int] = defaultdict(int)
+        default_group = digest.default_group
+
+        for idx, item in enumerate(sorted_items):
+            group_key = resolve_group_key(item)
 
             if group_key in groups:
                 limit = groups[group_key].limit
@@ -990,7 +997,19 @@ class HorizonOrchestrator:
                 continue
 
             selected.append((item, group_key))
+            selected_indices.add(idx)
             group_counts[group_key] += 1
+
+        if digest.backfill and max_items is not None and len(selected) < max_items:
+            for idx, item in enumerate(sorted_items):
+                if idx in selected_indices:
+                    continue
+                if len(selected) >= max_items:
+                    break
+                group_key = resolve_group_key(item)
+                selected.append((item, group_key))
+                selected_indices.add(idx)
+                group_counts[group_key] += 1
 
         if max_items is not None:
             selected = selected[:max_items]

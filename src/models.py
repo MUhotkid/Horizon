@@ -622,6 +622,7 @@ class DigestConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     max_items: Optional[int] = Field(default=None, gt=0)
+    backfill: bool = False
     category_groups: Dict[str, CategoryGroupConfig] = Field(default_factory=dict)
     group_by: Literal["category", "profile"] = "category"
     default_group: str = "other"
